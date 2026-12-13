@@ -19,6 +19,17 @@
     --accent-deep:#6fb6ff; --t0:#e07a6e; --t1:#f0a060; --t2:#e0c35c; --t3:#a5c98f; --t4:#6fcf97;}
 }
 *{box-sizing:border-box}
+/* 首页赛季色条: 82 格 */
+:root{--ss-w:#2f7d4f; --ss-otw:#8cc5a0; --ss-l:#b4453a; --ss-otl:#e08a3c; --ss-none:#dedad1}
+@media (prefers-color-scheme: dark){ :root{--ss-w:#4fb37a; --ss-otw:#a6dcb8; --ss-l:#d0665a; --ss-otl:#f0a060; --ss-none:#3a3e43} }
+.ss{display:grid;grid-template-columns:repeat(41,1fr);gap:3px;margin:10px 0 8px}
+.ss-c{display:inline-block;height:22px;border-radius:3px;background:var(--ss-none)}
+.ss .ss-c[data-gid]{cursor:pointer}
+.ss .ss-c[data-gid]:hover{outline:2px solid var(--ink);outline-offset:1px}
+.ss-w{background:var(--ss-w)} .ss-otw{background:var(--ss-otw)}
+.ss .ss-w,.ss .ss-otw{box-shadow:0 0 0 1.5px #ffd54a,0 0 7px 1px rgba(255,213,74,.75)}      /* 赢的比赛: 金色发光轮廓 */ .ss-l{background:var(--ss-l)} .ss-otl{background:var(--ss-otl)}
+.ss-lg{gap:14px;font-size:12px} .ss-lg .ss-c{width:12px;height:12px;margin-right:5px;vertical-align:-1px}
+@media (max-width:640px){ .ss{grid-template-columns:repeat(21,1fr)} }
 body{margin:0;background:var(--bg);color:var(--ink);
   font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
 .wrap{max-width:1040px;margin:0 auto;padding:22px 16px 80px}
@@ -1426,8 +1437,8 @@ function renderYouTube(){
   const items = youtube.items || [], cnt = s => items.filter(x => x.status === s).length;
   $("ytStatus").innerHTML = ["待确认", "选入", "排除"].map(s => `<button class="chip ${ytStatus === s ? "on" : ""}" data-ys="${s}">${tn(s)} ${cnt(s)}</button>`).join("");
   document.querySelectorAll("[data-ys]").forEach(b => b.onclick = () => { ytStatus = b.dataset.ys; renderYouTube(); });
-  $("ytInfo").textContent = youtube.checked ? `Last checked ${youtube.checked.replace("T", " ").slice(0, 16)}. Each check adds only new videos from ${youtube.since || "yesterday"} or later. It uses 6 channels: SportsNet Pittsburgh, the Penguins, DK Pittsburgh Sports, DSEN, Pittsburgh Hockey Now and the NHL (only highlights about the Penguins or Karlsson).`
-    : "Not checked yet. “Refresh all” (above) finds videos from SportsNet Pittsburgh, the Penguins, DK Pittsburgh Sports, DSEN, Pittsburgh Hockey Now and the NHL (only videos about the Penguins or Karlsson). It starts from yesterday.";
+  $("ytInfo").textContent = youtube.checked ? `Last checked ${youtube.checked.replace("T", " ").slice(0, 16)}. Each check adds only new videos from ${youtube.since || "yesterday"} or later. It uses 5 channels: the Penguins, DK Pittsburgh Sports, DSEN, Pittsburgh Hockey Now and the NHL (only highlights about the Penguins or Karlsson).`
+    : "Not checked yet. “Refresh all” (above) finds videos from the Penguins, DK Pittsburgh Sports, DSEN, Pittsburgh Hockey Now and the NHL (only videos about the Penguins or Karlsson). It starts from yesterday.";
   if(ytStatus === "排除") $("ytInfo").textContent = "The app deletes excluded videos 3 days after you exclude them. Before then, you can move them back to Pending.";
   if(ytStatus === "选入") $("ytInfo").textContent = "The app downloads selected videos into Clips. If you move a video back, the app does not delete the downloaded clip. To remove the clip, delete it in Clips.";
   const list = items.filter(x => x.status === ytStatus).sort((a, b) => (+b.mentions - +a.mentions) || b.date.localeCompare(a.date));
@@ -1553,6 +1564,28 @@ async function renderLearn(){
   document.querySelectorAll("[data-toc]").forEach(a => a.onclick = e => { e.preventDefault(); const t = document.getElementById(a.dataset.toc); if(t) window.scrollTo({top: t.getBoundingClientRect().top + scrollY - 10, behavior: "smooth"}); });
 }
 // ---------- Today: 今天要处理的事 + 最新一场 ----------
+// 首页最上面: 本赛季常规赛 82 场, 每场一格, 按比赛顺序; 颜色 = 结果, 还没打的是灰色
+const SS_KIND = g => g.our_score > g.opp_score ? (/加时|点球/.test(g.outcome) ? "otw" : "w") : (/加时|点球/.test(g.outcome) ? "otl" : "l");
+const SS_LABEL = {w: "Win", otw: "OT / SO win", l: "Loss", otl: "OT / SO loss"};
+function seasonStrip(){
+  const season = games.reduce((m, g) => g.season > m ? g.season : m, "");
+  const gs = games.filter(g => g.season === season && g.type === 2).sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+  if(!gs.length) return "";
+  const n = Math.max(82, gs.length), cnt = {w: 0, otw: 0, l: 0, otl: 0};
+  gs.forEach(g => cnt[SS_KIND(g)]++);
+  const cells = Array.from({length: n}, (_, i) => {
+    const g = gs[i];
+    if(!g) return `<span class="ss-c" title="Game ${i + 1}: not played yet"></span>`;
+    const k = SS_KIND(g);
+    return `<span class="ss-c ss-${k}" data-gid="${esc(String(g.id))}" title="Game ${i + 1} · ${esc(g.date)} ${g.home ? "vs" : "@"} ${esc(g.opp)} · ${g.our_score}–${g.opp_score} ${SS_LABEL[k]}${g.player ? "" : " · Karlsson did not play"}"></span>`;
+  }).join("");
+  const yr = season ? `${season.slice(0, 4)}–${season.slice(6, 8)}` : "";
+  return `<div class="box"><div class="row" style="justify-content:space-between;align-items:baseline"><b style="font-size:17px">${yr} regular season</b>
+      <span class="hint">${gs.length} of ${n} games · ${cnt.w + cnt.otw}-${cnt.l}-${cnt.otl} · ${2 * (cnt.w + cnt.otw) + cnt.otl} pts</span></div>
+    <div class="ss">${cells}</div>
+    <div class="row hint ss-lg">${["w", "otw", "l", "otl"].map(k => `<span><span class="ss-c ss-${k}"></span>${SS_LABEL[k]} ${cnt[k]}</span>`).join("")}<span><span class="ss-c"></span>Not played yet ${n - gs.length}</span></div></div>`;
+}
+
 async function renderToday(){
   if(view !== "today") return;
   const el = $("viewToday");
@@ -1593,7 +1626,8 @@ async function renderToday(){
   }
   const recent = [...clips].sort((a, b) => (b.added || "").localeCompare(a.added || "")).slice(0, 6);
   const rec = recent.length ? `<div class="gsec">Recently added clips</div><div class="grid">${recent.map(clipHTML).join("")}</div>` : "";
-  el.innerHTML = todo + hero + rec;
+  el.innerHTML = seasonStrip() + todo + hero + rec;
+  document.querySelectorAll("#viewToday .ss-c[data-gid]").forEach(c => c.onclick = () => { openGame = c.dataset.gid; view = "games"; renderPhotos(); window.scrollTo(0, 0); });
   document.querySelectorAll("#viewToday [data-go]").forEach(b => b.onclick = () => { view = b.dataset.go; renderPhotos(); window.scrollTo(0, 0); });
   const tm = $("tdMissing"); if(tm) tm.onclick = async () => { tm.disabled = true; await post("/api/nhl/fetch", {ids: window._tdMissing || []}); poll(); };
   const ts = $("tdSync"); if(ts) ts.onclick = async () => { ts.disabled = true; await post("/api/nhl/sync", {season: $("nhlSeason").value}); poll(); };
