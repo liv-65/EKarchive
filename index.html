@@ -136,6 +136,8 @@ td.n,th.n{text-align:right}
 .lm .p.out{background:rgba(141,141,150,.12);border-color:rgba(141,141,150,.45)} .lm .p.out .nm{color:var(--out)}
 .lm .p.ek .nm{color:var(--gold)} .lm .p.ek .mug{border-color:var(--gold)}
 .lm .lgd{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:#b5b5bd}
+.lm .rl{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:3px 16px;font-size:12px;color:#b5b5bd;padding:0 6px}
+.lm .rl b{color:#fff;font-weight:600}
 .lm .tg{display:inline-block;padding:0 7px;border-radius:6px;border:1px solid;margin-right:4px}
 .im{container-type:inline-size;background:#0e0e12;color:#fff;border-radius:12px;padding:18px 18px 12px;margin:6px 0 10px;font-family:"Barlow","Barlow Condensed",-apple-system,"PingFang SC",sans-serif;--gold:#f2b705;--gf:#3ddc84;--ga:#ff5a52;--mu:#8d8d96}
 .im *{min-width:0}
@@ -364,14 +366,14 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 // 只读静态版: build_static.py 会把数据打包进 data.js (window.SNAPSHOT), 此时页面不访问本机服务
 const SNAP = window.SNAPSHOT || null;
 const snapGet = u => { const p = u.split("?")[0];
-  return p === "/api/config" ? SNAP.config : p === "/api/clips" ? SNAP.clips : p === "/api/nhl" ? SNAP.nhl : p === "/api/games" ? SNAP.games : p === "/api/lines" ? SNAP.lines : p === "/api/previews" ? (SNAP.previews || {}) : p === "/api/edge" ? (SNAP.edge || {}) : p === "/api/timeline" ? (SNAP.timeline || {events: []})
+  return p === "/api/config" ? SNAP.config : p === "/api/clips" ? SNAP.clips : p === "/api/nhl" ? SNAP.nhl : p === "/api/games" ? SNAP.games : p === "/api/lines" ? SNAP.lines : p === "/api/roles" ? (SNAP.roles || {}) : p === "/api/previews" ? (SNAP.previews || {}) : p === "/api/edge" ? (SNAP.edge || {}) : p === "/api/timeline" ? (SNAP.timeline || {events: []})
     : p === "/api/tiktok" || p === "/api/youtube" ? {items: [], checked: ""} : p === "/api/photos" || p === "/api/jobs" ? [] : p === "/api/ai" ? {ready: false} : {error: "This is a read-only copy."}; };
 const api = (u, o) => SNAP ? Promise.resolve(snapGet(u)) : fetch(u, o).then(r => r.json());
 const post = (u, b) => SNAP ? Promise.resolve({error: "This is a read-only copy."}) : api(u, {method: "POST", body: JSON.stringify(b)});
 const openSecs = new Set(["lines", "roster"]);       // 比赛详情里展开了哪些次要区块, 重新渲染时保持
 const INBOX = ["youtube", "tiktok", "photos", "news", "nhlcom", "x"];
 const savedView = (() => { try { return localStorage.getItem("ekView"); } catch(e){ return null; } })();
-let iceView = "all", lineBaseFor = {}, tiktok = {items: [], checked: ""}, youtube = {items: [], checked: ""}, ytStatus = "待确认", ytEditing = new Set(), ytClipOpen = new Set(), ttStatus = "待确认", ttEditing = new Set(), photos = [], games = [], lineData = {}, lineEdit = null, lineDraft = null, lineMode = "player", lineNotice = null, openGame = null, view = (["today", "games", "clips", "history", "youtube", "tiktok", "photos", "news", "nhlcom", "x", "learn", "add"].includes(savedView) && !(SNAP && (INBOX.includes(savedView) || savedView === "add" || savedView === "notes" || (savedView === "learn" && !(SNAP.guides && SNAP.guides.profile))))) ? savedView : "today", lastInbox = INBOX.includes(savedView) ? savedView : "youtube", pstatus = "待确认", START = "";
+let iceView = "all", lineBaseFor = {}, tiktok = {items: [], checked: ""}, youtube = {items: [], checked: ""}, ytStatus = "待确认", ytEditing = new Set(), ytClipOpen = new Set(), ttStatus = "待确认", ttEditing = new Set(), photos = [], games = [], lineData = {}, roleData = {}, lineEdit = null, lineDraft = null, lineMode = "player", lineNotice = null, openGame = null, view = (["today", "games", "clips", "history", "youtube", "tiktok", "photos", "news", "nhlcom", "x", "learn", "add"].includes(savedView) && !(SNAP && (INBOX.includes(savedView) || savedView === "add" || savedView === "notes" || (savedView === "learn" && !(SNAP.guides && SNAP.guides.profile))))) ? savedView : "today", lastInbox = INBOX.includes(savedView) ? savedView : "youtube", pstatus = "待确认", START = "";
 // Stored data values stay in Chinese (CSV/JSON); these map them to English for display.
 const TN = {"进球": "Goal", "助攻": "Assist", "在场进球": "On-ice goal", "失球": "Goal against", "采访": "Interview", "活动": "Event", "训练": "Training", "其他": "Other", "赛前": "Pre-game", "赛后": "Post-game", "待确认": "Pending", "选入": "Selected", "排除": "Excluded", "阵容": "Lineup", "数据表": "Stats sheet", "胜": "W", "加时胜": "OTW", "点球胜": "SOW", "负": "L", "加时负": "OTL", "点球负": "SOL"};
 let coverVer = Date.now(), lineView = "this", TEAM = "PIT";
@@ -666,6 +668,17 @@ function playerModeHTML(g, d){
     <div class="hint" style="margin-top:6px">${left ? `${left} player(s) do not have a slot.` : "All players who dressed have a slot."} If you select a slot that has a player, the two players change places.</div>`;
 }
 
+// 每条线的角色: 争球区域、少打多时间、主要对上对方哪条线(数字按球员存在 roles.json, 这里按线路加总)
+function roleHTML(g, ids){
+  const R = roleData[String(g.id)]; ids = (ids || []).filter(Boolean); if(!R || ids.length < 2) return "";
+  const z = {O: 0, N: 0, D: 0}; R.fo.forEach(([k, on]) => { if(ids.filter(i => on.includes(i)).length >= 2) z[k]++; });
+  const od = z.O + z.D, last = id => { const r = dressedMap(g).get(id); return r ? r.name.replace(/^\S+\s/, "") : ""; };
+  const pk = ids.map(i => [i, R.pk[i] || 0]).filter(x => x[1] >= 10).sort((a, b) => b[1] - a[1]);
+  const vs = R.opp.map((_, k) => ids.reduce((s, i) => s + ((R.vs[i] || [])[k] || 0), 0) / ids.length), tot = vs.reduce((a, b) => a + b, 0), top = vs.indexOf(Math.max(...vs));
+  return `<div class="rl"><span>Faceoffs: <b>${z.O}</b> off. · <b>${z.N}</b> neutral · <b>${z.D}</b> def.${od ? ` (<b>${Math.round(100 * z.O / od)}%</b> off.)` : ""}</span>
+    <span>PK: ${pk.length ? pk.map(([i, s]) => `${esc(last(i))} <b>${mmss(s)}</b>`).join(", ") : "none"}</span>
+    ${tot ? `<span>Most against: <b>${esc(g.opp)} L${top + 1}</b> ${R.opp[top].map(esc).join("–")} (<b>${Math.round(100 * vs[top] / tot)}%</b>)</span>` : ""}</div>`;
+}
 function linesHTML(g){
   const gid = String(g.id), L = lineData[gid], editing = lineEdit === gid, pics = photos.filter(p => String(p.game_id) === gid && p.kind === "阵容" && p.status !== "排除");
   const thumbs = pics.length ? `<div class="pthumbs" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${pics.map(p => `<div class="pth"><img src="${encodeURI(p.file)}" data-pid="${esc(p.id)}" alt=""></div>`).join("")}</div><div class="hint">The lineup images for this game are above. Click an image to make it larger. Use it to complete the lineup.</div>` : "";
@@ -700,6 +713,7 @@ function linesHTML(g){
       if(!r) return `<div class="p ${kind}"><div><div class="nm">—</div><span class="sb">${pos}</span>${was}</div></div>`;
       return `<div class="p ${kind}${r.id === EK_ID ? " ek" : ""}">${mug(G, r)}<div><div class="nm">${esc(r.name)}</div><span class="sb">${pos}${r.toi ? " · " + esc(r.toi) : ""}</span>${was}</div></div>`;
     };
+    const RG = mode === "prev" ? pg : g, roleRow = (k, i) => roleHTML(RG, (lineData[String(RG.id)][k] || [])[i]);
     const nChanged = PL ? [...TS.keys()].filter(k => (TS.get(k) ?? null) !== (PL.get(k) ?? null)).length : 0;
     const tabs = PL ? `<div class="row" style="margin-bottom:8px">${[["this", `This game (${esc(g.date.slice(5))} ${g.home ? "vs" : "@"} ${esc(g.opp)})`], ["prev", `${isPrev ? "Previous" : "Other game"} (${esc(pg.date.slice(5))} ${pg.home ? "vs" : "@"} ${esc(pg.opp)})`], ["cmp", "Compare"]]
       .map(([k, n]) => `<button class="chip ${mode === k ? "on" : ""}" data-lv="${k}">${n}</button>`).join("")}
@@ -710,14 +724,15 @@ function linesHTML(g){
       : `Compared with the ${baseName} (${esc(pg.date.slice(5))} vs ${esc(pg.opp)}). The small text shows who was in the slot. ${chips}`;
     body = `${tabs}<div class="lm">
       <div class="lh">Forwards<span class="sb">Left wing · center · right wing</span></div>
-      ${[0, 1, 2, 3].map(i => `<div class="ln" style="--n:3"><span class="num">L${i + 1}</span>${[0, 1, 2].map(j => lcell(`F${i}${j}`, FL[j])).join("")}</div>`).join("")}
+      ${[0, 1, 2, 3].map(i => `<div class="ln" style="--n:3"><span class="num">L${i + 1}</span>${[0, 1, 2].map(j => lcell(`F${i}${j}`, FL[j])).join("")}${roleRow("F", i)}</div>`).join("")}
       <div class="lh">Defense<span class="sb">Left · right</span></div>
-      ${[0, 1, 2].map(i => `<div class="ln" style="--n:2"><span class="num">D${i + 1}</span>${[0, 1].map(j => lcell(`D${i}${j}`, j ? "RD" : "LD")).join("")}</div>`).join("")}
+      ${[0, 1, 2].map(i => `<div class="ln" style="--n:2"><span class="num">D${i + 1}</span>${[0, 1].map(j => lcell(`D${i}${j}`, j ? "RD" : "LD")).join("")}${roleRow("D", i)}</div>`).join("")}
       <div class="lh">Goalies</div>
       <div class="ln" style="--n:2"><span class="num">G</span>${lcell("G00", "Starter")}${lcell("G10", "Backup")}</div>
       ${PL ? `<div class="lgd"><span><span class="tg" style="color:var(--new);border-color:var(--new);background:rgba(255,138,31,.14)">New</span>not on the roster of the ${baseName}</span><span><span class="tg" style="color:var(--mv);border-color:var(--mv);background:rgba(61,139,255,.14)">Moved</span>different slot</span>${mode === "prev" ? `<span><span class="tg" style="color:var(--out);border-color:var(--out);background:rgba(141,141,150,.12)">Out</span>did not play in this game</span>` : ""}<span><span style="color:var(--gold)">Gold</span> = Karlsson</span></div>` : ""}
     </div>
       ${legend ? `<div class="hint" style="margin-top:6px">${legend}</div>` : ""}
+      ${roleData[String(RG.id)] ? `<div class="hint" style="margin-top:6px"><b>Role of each line.</b> Faceoffs = 5 on 5 faceoffs with at least 2 players of the line on the ice. Off. % = offensive zone faceoffs as a part of offensive and defensive zone faceoffs. A low number shows a defensive job. PK = penalty kill time of each player. Most against = the ${esc(RG.opp)} forward line that they played against most at 5 on 5, and its part of their time. The app works out the ${esc(RG.opp)} lines with the same method. One game is a small sample.</div>` : ""}
       <div class="row" style="margin-top:8px"><button class="btn" id="lEdit">Edit</button><button class="btn danger" id="lClear">Clear</button><span class="hint">${L.source === "shifts" ? `Worked out after the game from the official shift charts at ${esc((L.updated || "").replace("T", " ").slice(0, 16))}: the players who were on the ice together longest at 5 on 5 are on one line. Lines are in order of ice time without penalty kills. If the coach changed the lines during the game, this shows the groups that played together most.${L.sides ? ` <b>Left and right were checked against the team's lineup poster</b>${L.swaps ? ` (${L.swaps} line${L.swaps === 1 ? "" : "s"} switched)` : " (no change)"}.` : ""}` : L.source === "nhl.com" ? `Filled automatically from the NHL.com <a href="${esc((previewData[gid] || {}).url || "#")}" target="_blank" rel="noopener">projected lineups</a> at ${esc((L.updated || "").replace("T", " ").slice(0, 16))}. ${L.sides ? ` <b>Left and right were checked against the team's lineup poster</b>${L.swaps ? ` (${L.swaps} line${L.swaps === 1 ? "" : "s"} switched)` : " (no change)"}.` : ` This is a projection from before the game. NHL.com sometimes puts the wingers on the wrong side. If you add the team's lineup poster to this game in Photos, the app corrects the sides automatically. You can also click Edit.`}${((previewData[gid] || {}).unmatched || []).length ? ` <span style="color:var(--bad)">Not in this game (empty slot): ${previewData[gid].unmatched.map(esc).join(", ")}</span>` : ""}` : `Entered manually at ${esc((L.updated || "").replace("T", " ").slice(0, 16))}`}</span></div>`;
   } else {
     body = `<div class="hint">There are no lines for this game yet. Before the game, the app fills them from the NHL.com projected lineups. After the game, the next sync works out the real lines from the official shift charts.</div>
@@ -963,7 +978,7 @@ function trendSvg(gs, gkCol){  // 一个月的趋势图: 纵轴是百分位
       tx(28, esc(g.date.slice(5))) + tx(18, `${g.home ? "" : "@"}${esc(g.opp)}`) + (sc ? tx(7, `${g.our_score}–${g.opp_score}${/加时/.test(g.outcome) ? " OT" : /点球/.test(g.outcome) ? " SO" : ""}`, g.our_score > g.opp_score ? "var(--good)" : "var(--bad)", 600) : "") + `</g>`; }).join("");
   // PDO 和门将有关: 每个 ◆ 按本场主力门将(上冰时间最多的企鹅门将)上色; 颜色按门将第一次出场的顺序分配
   const gkOf = gkOfGame;
-  const pdoPts = gs.map((g, i) => g.adv ? [x(i), y(Math.max(0, Math.min(100, (g.adv.pdo - PDO_LO) / (PDO_HI - PDO_LO) * 100))), g] : null).filter(Boolean);
+  const pdoPts = gs.map((g, i) => g.adv && g.adv.pdo != null ? [x(i), y(Math.max(0, Math.min(100, (g.adv.pdo - PDO_LO) / (PDO_HI - PDO_LO) * 100))), g] : null).filter(Boolean);
   const pdoLayer = () => !pdoPts.length ? "" : `<line x1="${L}" x2="${W - R}" y1="${y(50).toFixed(1)}" y2="${y(50).toFixed(1)}" stroke="#9b8bb4" stroke-width="1" stroke-dasharray="1 4" opacity=".45"/>` +
     [0.7, 0.85, 1.0, 1.15, 1.3].map(v => `<text x="${W - R + 3}" y="${(y((v - PDO_LO) / (PDO_HI - PDO_LO) * 100) + 3).toFixed(1)}" font-size="9" fill="#9b8bb4">${v.toFixed(2)}</text>`).join("") +
     `<polyline fill="none" stroke="#9b8bb4" stroke-width="0.8" opacity=".3" points="${pdoPts.map(p => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ")}"/>` +
@@ -1130,11 +1145,11 @@ function perfScore(g, which = perfBase){
 const pct1 = x => x == null ? "–" : (x * 100).toFixed(1) + "%";
 function advHTML(g){
   const a = g.adv; if(!a) return "";
-  const pdo = a.pdo, tag = pdo >= 1.03 ? "ran hot" : pdo <= 0.97 ? "ran cold" : "about even", col = pdo >= 1.03 ? "var(--goal, var(--good))" : pdo <= 0.97 ? "var(--bad)" : "var(--muted)";
+  const pdo = a.pdo, tag = pdo == null ? "not available: no shots on goal at one end" : pdo >= 1.03 ? "ran hot" : pdo <= 0.97 ? "ran cold" : "about even", col = pdo == null ? "var(--muted)" : pdo >= 1.03 ? "var(--goal, var(--good))" : pdo <= 0.97 ? "var(--bad)" : "var(--muted)";
   return `<div class="box" style="margin-top:10px"><div class="row" style="justify-content:space-between;align-items:baseline;flex-wrap:wrap"><b>Luck check · 5v5 with him on the ice</b>
-    <span><b style="font-size:20px;color:${col}">PDO ${pdo.toFixed(3)}</b> <span class="hint">${tag}</span></span></div>
+    <span><b style="font-size:20px;color:${col}">PDO ${pdo == null ? "–" : pdo.toFixed(3)}</b> <span class="hint">${tag}</span></span></div>
     <div class="row" style="gap:18px;margin-top:6px;flex-wrap:wrap">${a.team_pdo != null ? `<span class="hint">Whole-team PDO <b>${a.team_pdo.toFixed(3)}</b></span>` : ""}<span class="hint">Team shooting % <b>${pct1(a.sh)}</b></span><span class="hint">Goalie save % behind him <b>${pct1(a.sv)}</b></span><span class="hint">Shot-attempt share (Corsi): him <b>${pct1(a.cf)}</b>${a.team_cf != null ? ` · whole team <b>${pct1(a.team_cf)}</b> · <b style="color:${a.cf >= a.team_cf ? "var(--goal, var(--good))" : "var(--bad)"}">${a.cf >= a.team_cf ? "+" : "−"}${Math.abs((a.cf - a.team_cf) * 100).toFixed(1)} pts</b>` : ""}</span><span class="hint">Offensive-zone starts <b>${pct1(a.zs)}</b></span></div>
-    <div class="hint" style="margin-top:6px">PDO = team shooting % + goalie save % when he is on the ice at 5v5 (from the official NHL stats). 1.000 is neutral. A value much higher than 1.000 usually shows good luck. A value much lower shows bad luck. One game has only a small number of shots, thus the value changes much. Use the trend, not one number.</div></div>`;
+    <div class="hint" style="margin-top:6px">PDO = team shooting % + goalie save % when he is on the ice at 5v5 (${a.src === "calc" ? "calculated here from the official NHL play-by-play and shift data" : "from the official NHL stats"}). 1.000 is neutral. A value much higher than 1.000 usually shows good luck. A value much lower shows bad luck. One game has only a small number of shots, thus the value changes much. Use the trend, not one number.</div></div>`;
 }
 // "压制度": 他在冰上时的 Corsi(5v5 射门尝试占比) 减去球队全场的 Corsi, 单位是百分点。档位按他自己 2025-26 常规赛 75 场的这个差值分布定(同表盘的 10/30/70/90 百分位)
 const PRESS = {cuts: [-6.9, -1.0, 6.3, 14.2], tier: ["Very low", "Low", "Normal", "High", "Very high"]};
@@ -1950,7 +1965,7 @@ if(!SNAP){      // 告诉本机程序“页面还开着”; 页面关了它就�
   addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/bye?p=" + pageId); } catch(e){} });
   addEventListener("pageshow", e => { if(e.persisted) ping(); });      // 从浏览器的“后退缓存”回到页面时马上报一次
 }
-async function load(){ coverVer = Date.now(); let gm, ln, pv; [clips, nhl, photos, gm, ln, tiktok, youtube, pv] = await Promise.all([api("/api/clips"), api("/api/nhl"), api("/api/photos"), api("/api/games"), api("/api/lines"), api("/api/tiktok"), api("/api/youtube"), api("/api/previews")]); games = gm.games || []; lineData = ln || {}; previewData = pv || {}; render(); }
+async function load(){ coverVer = Date.now(); let gm, ln, pv, rl; [clips, nhl, photos, gm, ln, tiktok, youtube, pv, rl] = await Promise.all([api("/api/clips"), api("/api/nhl"), api("/api/photos"), api("/api/games"), api("/api/lines"), api("/api/tiktok"), api("/api/youtube"), api("/api/previews"), api("/api/roles")]); games = gm.games || []; lineData = ln || {}; previewData = pv || {}; roleData = rl && !rl.error ? rl : {}; render(); }
 $("mkAll").onclick = async () => { $("mkAll").disabled = true; await post("/api/cover/all", {}); poll(); setTimeout(() => $("mkAll").disabled = false, 1500); };
 $("publishBtn").onclick = async () => { if(!confirm("Publish the current archive to the public site?")) return; const r = await post("/api/publish", {}); if(r.error) alert(r.error); else { window.scrollTo(0, 0); poll(); } };
 $("nhlSync").onclick = async () => { $("nhlSync").disabled = true; await post("/api/nhl/sync", {season: $("nhlSeason").value}); poll(); };
