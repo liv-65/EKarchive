@@ -250,6 +250,8 @@ tr.pen-opp td{background:color-mix(in srgb,var(--goal) 11%,transparent)}
 #modal.on{display:flex}
 .mbox{background:var(--card);border-radius:14px;max-width:820px;width:100%;padding:16px}
 .mbox video{width:100%;border-radius:8px;background:#000;max-height:60vh}
+.mbox video::cue{font-family:"PingFang SC",sans-serif;color:#fff;background:rgba(0,0,0,.6)}
+.mbox video::cue(.unsure){color:#8fd3ff}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
 .form label{font-size:12px;color:var(--muted);display:block}
 .form input,.form select{width:100%}
@@ -1500,7 +1502,7 @@ function autoPaint(st){
     const icon = s => s.state === "run" ? `<span style="color:var(--muted)">⏳</span>` : s.state === "ok" ? `<b style="color:var(--event)">✓</b>` : `<b style="color:var(--bad)">✗</b>`;
     const all = AUTO_SRC.every(([k]) => autoSt[k].state !== "run");
     bar.innerHTML = `<span><b>${all ? "Up to date" : "Updating…"}</b></span>` + AUTO_SRC.map(([k, n]) => {
-      const s = autoSt[k]; return `<span title="${esc(s.err || "")}">${icon(s)} ${n}${s.state === "ok" && s.n ? ` <b style="color:var(--accent)">+${s.n} new</b>` : ""}${s.state === "err" ? ` <span style="color:var(--bad)">failed</span>` : ""}</span>`; }).join("")
+      const s = autoSt[k]; return `<span title="${esc(s.err || "")}">${icon(s)} ${n}${s.n ? ` <b style="color:var(--accent)">+${s.n} new</b>` : ""}${s.state === "err" ? ` <span style="color:var(--bad)">failed</span>` : ""}</span>`; }).join("")
       + (all ? `<span>${new Date().toTimeString().slice(0, 5)}</span>${again}` : "");
   }
   const b = $("autoAgain"); if(b) b.onclick = () => autoRefresh(true);
@@ -1520,7 +1522,7 @@ async function autoRefresh(force){
   autoRunning = true;
   const st = {}; AUTO_SRC.forEach(([k]) => st[k] = {state: "run", n: 0}); autoPaint(st);
   const pend = d => (d.items || []).filter(i => i.status === "待确认").length;
-  const fin = (k, err, n) => { st[k] = err ? {state: "err", err, n: 0} : {state: "ok", n: n || 0}; autoPaint(st); };
+  const fin = (k, err, n) => { st[k] = err ? {state: "err", err, n: n > 0 ? n : 0} : {state: "ok", n: n || 0}; autoPaint(st); };
   const yt0 = pend(youtube), tt0 = pend(tiktok);
   await Promise.all([
     autoJob("/api/youtube/check", "Check YouTube").then(async e => { youtube = await api("/api/youtube"); fin("youtube", e, pend(youtube) - yt0); }).catch(e => fin("youtube", String(e))),
@@ -1829,6 +1831,12 @@ function openClip(id, edit = false){
     <div class="hint" id="msg"></div>`;
   }
   $("modal").classList.add("on");
+  // 中文字幕: 视频旁边有同名 .zh.vtt 就加上字幕轨(默认打开, 可在播放器里关)
+  const vid = document.querySelector("#mbox video");
+  if(vid && c.type === "采访"){ const sub = encodeURI(c.video.replace(/\.mp4$/i, ".zh.vtt"));
+    fetch(sub).then(r => { if(!r.ok || !vid.isConnected) return;
+      const t = document.createElement("track"); t.kind = "subtitles"; t.srclang = "zh"; t.label = "中文"; t.default = true; t.src = sub;
+      vid.appendChild(t); t.track.mode = "showing"; }).catch(() => {}); }
   if(!SNAP) api("/api/probe?id=" + encodeURIComponent(id)).then(p => { const el = $("vinfo"); if(!el || openId !== id) return;
     el.textContent = p.error ? "Quality: " + p.error : `Quality: ${p.width}×${p.height} · ${p.fps} fps · video ${(p.vbr / 1e6).toFixed(1)} Mbps · ${p.vcodec}` +
       (p.acodec ? ` · audio ${p.acodec} ${Math.round(p.abr / 1000)} kbps` : "") + ` · ${(p.size / 1e6).toFixed(1)} MB`; });
