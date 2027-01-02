@@ -1882,7 +1882,7 @@ function openClip(id, edit = false){
   $("modal").classList.add("on");
   // 中文字幕: 视频旁边有同名 .zh.vtt 就加上字幕轨(默认打开, 可在播放器里关)
   const vid = document.querySelector("#mbox video");
-  if(vid && c.type === "采访"){ const sub = encodeURI(c.video.replace(/\.mp4$/i, ".zh.vtt"));
+  if(vid && (c.type === "采访" || c.type === "其他")){ const sub = encodeURI(c.video.replace(/\.mp4$/i, ".zh.vtt"));
     fetch(sub).then(r => { if(!r.ok || !vid.isConnected) return;
       const t = document.createElement("track"); t.kind = "subtitles"; t.srclang = "zh"; t.label = "中文"; t.default = true; t.src = sub;
       vid.appendChild(t); t.track.mode = "showing"; }).catch(() => {}); }
