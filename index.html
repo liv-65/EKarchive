@@ -65,7 +65,7 @@ td.n,th.n{text-align:right}
 .cbody .t{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .meta{font-size:12px;color:var(--muted);margin-top:3px}
 .badge{display:inline-block;font-size:11px;padding:1px 8px;border-radius:999px;color:#1b1b1b;font-weight:600;margin-right:4px}
-.badge.进球{background:#f08a52} .badge.助攻{background:#6cb2e0} .badge.采访{background:#b69bdf} .badge.训练{background:#56ccd6} .badge.活动{background:#6fcf97} .badge.其他{background:#9aa0a6} .badge.在场进球{background:#6fcf97} .badge.失球{background:#e07a6e} .badge.失误{background:#e8b350}
+.badge.进球{background:#f08a52} .badge.助攻{background:#6cb2e0} .badge.采访{background:#b69bdf} .badge.训练{background:#56ccd6} .badge.活动{background:#6fcf97} .badge.比赛片段{background:#8fa8c8} .badge.其他{background:#9aa0a6} .badge.重复{background:#e8b350} .badge.在场进球{background:#6fcf97} .badge.失球{background:#e07a6e} .badge.失误{background:#e8b350}
 .tl{position:relative;margin:18px 0 0 6px;border-left:2px solid var(--line)}
 .tli{position:relative;padding:0 0 30px 24px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
 .tli::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--bg)}
@@ -381,7 +381,7 @@ const INBOX = ["youtube", "tiktok", "photos", "news", "nhlcom", "x"];
 const savedView = (() => { try { return localStorage.getItem("ekView"); } catch(e){ return null; } })();
 let iceView = "all", lineBaseFor = {}, tiktok = {items: [], checked: ""}, youtube = {items: [], checked: ""}, ytStatus = "待确认", ytEditing = new Set(), ytClipOpen = new Set(), ttStatus = "待确认", ttEditing = new Set(), photos = [], games = [], lineData = {}, roleData = {}, lineEdit = null, lineDraft = null, lineMode = "player", lineNotice = null, openGame = null, view = (["today", "games", "clips", "history", "youtube", "tiktok", "photos", "news", "nhlcom", "x", "learn", "add"].includes(savedView) && !(SNAP && (INBOX.includes(savedView) || savedView === "add" || savedView === "notes" || (savedView === "learn" && !(SNAP.guides && SNAP.guides.profile))))) ? savedView : "today", lastInbox = INBOX.includes(savedView) ? savedView : "youtube", pstatus = "待确认", START = "";
 // Stored data values stay in Chinese (CSV/JSON); these map them to English for display.
-const TN = {"进球": "Goal", "助攻": "Assist", "在场进球": "On-ice goal", "失球": "Goal against", "采访": "Interview", "活动": "Event", "训练": "Training", "其他": "Other", "赛前": "Pre-game", "赛后": "Post-game", "待确认": "Pending", "选入": "Selected", "排除": "Excluded", "阵容": "Lineup", "数据表": "Stats sheet", "胜": "W", "加时胜": "OTW", "点球胜": "SOW", "负": "L", "加时负": "OTL", "点球负": "SOL"};
+const TN = {"进球": "Goal", "助攻": "Assist", "在场进球": "On-ice goal", "失球": "Goal against", "采访": "Interview", "活动": "Event", "训练": "Training", "比赛片段": "Game play", "其他": "Other", "赛前": "Pre-game", "赛后": "Post-game", "待确认": "Pending", "选入": "Selected", "排除": "Excluded", "阵容": "Lineup", "数据表": "Stats sheet", "胜": "W", "加时胜": "OTW", "点球胜": "SOW", "负": "L", "加时负": "OTL", "点球负": "SOL"};
 let coverVer = Date.now(), lineView = "this", TEAM = "PIT";
 const cv = c => c.cover ? encodeURI(c.cover) + "?v=" + coverVer : (c.thumb ? encodeURI(c.thumb) : "");
 const pChip = (g, id) => { const r = dressedMap(g).get(id); return `<span class="pc">${r ? mug(g, r) : ""}<span>${esc(plabel(g, id))}</span></span>`; };   // 头像 + 号码 + 名字
@@ -499,7 +499,7 @@ function render(){
   $("grid").innerHTML = v.map(c => `<div class="clip" data-id="${esc(c.id)}">
     <div class="thumb" style="${cv(c) ? `background-image:url('${cv(c)}')` : ""}"><span class="dur">${c.seg_start !== "" && c.seg_start != null ? "Cut " : ""}${dur(c.duration)}</span></div>
     <div class="cbody"><div class="t">${esc(c.title)}</div>
-    <div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${esc(c.game_date.slice(5))}${c.opponent ? " · vs " + esc(c.opponent) : ""}</div>
+    <div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${isDup(c) ? `<span class="badge 重复">重复</span>` : ""}${esc(c.game_date.slice(5))}${c.opponent ? " · vs " + esc(c.opponent) : ""}</div>
     ${c.summary ? `<div class="sum">${esc(c.summary.replace(/^摘要[：:]\s*/, "").split("\n")[0])}</div>` : ""}</div></div>`).join("");
   document.querySelectorAll(".clip").forEach(el => el.onclick = () => openClip(el.dataset.id));
   renderPhotos();
@@ -906,19 +906,21 @@ const dupIgn = (() => { try { return new Set(JSON.parse(localStorage.getItem("du
 const normT = t => String(t || "").replace(/\[[^\]]*\]\s*$/, "").replace(/^[^-–]{2,40}\s[-–]\s/, "").replace(/#\S+/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const nhlSlug = u => { const m = String(u || "").match(/nhl\.com\/video\/(.+?)-\d{8,}/); return m ? m[1] : ""; };
 const normU = u => String(u || "").replace(/^https?:\/\/(www\.)?/, "").replace(/[?&]t=\d+s?/, "").replace(/\/$/, "");
+const isDup = c => /(^|,)重复(,|$)/.test(c.tags || "");      // 重复的片段: 视频已删, 只留封面和信息
 const isEK = c => /karlsson/i.test(c.title + " " + (c.caption || ""));
 function findDups(){
   const P = {}, why = [], find = x => P[x] === x ? x : (P[x] = find(P[x]));
-  clips.forEach(c => P[c.id] = c.id);
+  const cs = clips.filter(c => !isDup(c));      // 已经标了“重复”的不再参与比对
+  cs.forEach(c => P[c.id] = c.id);
   const join = (a, b, r, strong) => { const x = find(a), y = find(b); if(x !== y) P[y] = x; why.push({a, r, strong}); };
-  const byKey = (keyf, r, strong) => { const m = {}; clips.forEach(c => { const k = keyf(c); if(!k) return; m[k] ? join(m[k], c.id, r, strong) : (m[k] = c.id); }); };
+  const byKey = (keyf, r, strong) => { const m = {}; cs.forEach(c => { const k = keyf(c); if(!k) return; m[k] ? join(m[k], c.id, r, strong) : (m[k] = c.id); }); };
   byKey(c => "id:" + c.id.replace(/^nhlc_/, ""), "Same NHL video ID", true);
   byKey(c => c.source_url ? normU(c.source_url) + "|" + (c.seg_start ?? "") + "-" + (c.seg_end ?? "") : "", "Same link", true);
-  byKey(c => nhlSlug(c.source_url), "Same NHL.com video", true);
+  byKey(c => { const s = nhlSlug(c.source_url); return s && s + "|" + ((offEvent(c) || {}).id || ""); }, "Same NHL.com video", true);      // 同一场对同一门将的两个进球链接名相同, 要按官方进球区分
   byKey(c => { const e = offEvent(c); return e ? "ev:" + e.id : ""; }, "Same official goal/assist", true);
   byKey(c => { const t = normT(c.title); return t.length >= 12 ? "t:" + t : ""; }, "Same title", false);
   byKey(c => c.type === "采访" && isEK(c) ? "iv:" + c.game_date : "", "Karlsson interview on the same day", false);
-  const g = {}; clips.forEach(c => (g[find(c.id)] ||= []).push(c));
+  const g = {}; cs.forEach(c => (g[find(c.id)] ||= []).push(c));
   return Object.values(g).filter(a => a.length > 1).map(a => {
     const ids = new Set(a.map(c => c.id)), rs = why.filter(w => ids.has(w.a));
     return {key: a.map(c => c.id).sort().join(","), clips: a, strong: rs.some(r => r.strong), reasons: [...new Set(rs.map(r => r.r))]};
@@ -936,7 +938,7 @@ function renderDups(){
         ${SNAP ? "" : `<button class="btn" data-dupno="${esc(d.key)}" style="padding:2px 8px;font-size:12px">Not duplicates</button>`}</div>` +
         [...d.clips].sort((x, y) => dupScore(y) - dupScore(x)).map(c => `<div class="dupr ${c === best ? "best" : ""}">${SNAP ? "<span></span>" : `<input type="checkbox" data-dupdel="${esc(c.id)}">`}
           <div class="th" data-oc="${esc(c.id)}" style="${cv(c) ? `background-image:url('${cv(c)}')` : ""}"></div>
-          <div><div class="t" data-oc="${esc(c.id)}">${esc(c.title)}</div><div class="hint"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span> ${esc(c.game_date)} · ${esc(host(c) || c.channel || "")} · ${dur(c.duration)}${c.transcript ? " · text" : ""}${c.summary ? " · summary" : ""}${c.video ? "" : " · <b>no video file</b>"}</div></div></div>`).join("") + `</div>`; }).join("") +
+          <div><div class="t" data-oc="${esc(c.id)}">${esc(c.title)}</div><div class="hint"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${isDup(c) ? `<span class="badge 重复">重复</span>` : ""} ${esc(c.game_date)} · ${esc(host(c) || c.channel || "")} · ${dur(c.duration)}${c.transcript ? " · text" : ""}${c.summary ? " · summary" : ""}${c.video ? "" : " · <b>no video file</b>"}</div></div></div>`).join("") + `</div>`; }).join("") +
     (SNAP ? "" : `<div class="row" style="margin-top:8px;gap:10px"><button class="btn danger" id="dupDel" disabled>Delete selected</button>${dupIgn.size ? `<a href="#" id="dupReset" class="hint">Show the ${dupIgn.size} hidden group${dupIgn.size > 1 ? "s" : ""} again</a>` : ""}</div>`);
   const box = $("dupBox"), btn = $("dupDel"), sel = () => [...box.querySelectorAll("[data-dupdel]:checked")].map(x => x.dataset.dupdel);
   box.querySelectorAll("[data-oc]").forEach(el => el.onclick = () => openClip(el.dataset.oc));
@@ -960,7 +962,7 @@ function mineSec(g, it, extra){
 }
 function clipHTML(c){
   return `<div class="clip" data-id="${esc(c.id)}"><div class="thumb" style="${cv(c) ? `background-image:url('${cv(c)}')` : ""}"><span class="dur">${dur(c.duration)}</span></div>
-    <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${esc(en(c.moment || ""))}</div>
+    <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${isDup(c) ? `<span class="badge 重复">重复</span>` : ""}${esc(en(c.moment || ""))}</div>
     ${c.summary ? `<div class="sum">${esc(c.summary.replace(/^摘要[：:]\s*/, "").split("\n")[0])}</div>` : ""}</div></div>`;
 }
 // 赛季视图: 每场他最固定的前锋占比 + 他和每个前锋在一起的累计时间、进球、丢球 (按上面选的日期范围)
@@ -1124,7 +1126,7 @@ function renderGames(){
   const list = games.filter(g => inRangeD(g.date));
   $("gameList").innerHTML = `<div class="row" style="justify-content:space-between;margin:6px 0 10px"><span class="hint">${games.length ? `${list.length} games (in the date range above). Click a game to show its details.` : ""}</span></div>` + (!games.length
     ? `<div class="box hint">There is no game data. The app reads them when you open the page. To try again, click “Refresh games + news” on the Today page. It reads the completed games of this season: scores, team stats, rosters and the scoring timeline. It also puts your clips, interviews and photos with the correct game by date.</div>` : "") +
-    trendHTML(list) + (SNAP && !(SNAP.edge && SNAP.edge.team_zone) ? "" : `<div id="edgeBox"></div>`) + list.map(g => { const it = gameItems(g), m = g.player, hlc = it.cs.filter(c => MINE.includes(c.type)), hlE = new Set(hlc.map(c => (offEvent(c) || {}).id).filter(Boolean)),
+    trendHTML(list) + (SNAP && !(SNAP.edge && SNAP.edge.team_zone) ? "" : `<div id="edgeBox"></div>`) + list.map(g => { const it = gameItems(g), m = g.player, hlc = it.cs.filter(c => MINE.includes(c.type) && !isDup(c)), hlE = new Set(hlc.map(c => (offEvent(c) || {}).id).filter(Boolean)),
         hl = hlE.size ? `${hlE.size} ${hlE.size > 1 ? "goals/assists" : "goal/assist"} (${hlc.length} video${hlc.length > 1 ? "s" : ""})` : `${hlc.length} goal/assist video${hlc.length === 1 ? "" : "s"}`, iv = it.cs.filter(c => c.type === "采访").length;
       return `<div class="box gcard" data-g="${esc(g.id)}" style="position:relative"><div class="row" style="justify-content:space-between"><span><b>${esc(g.date.slice(5))}</b> ${haTag(g)} ${g.home ? "vs" : "@"} <b>${esc(g.opp)}</b></span>
         <span><b>${g.our_score}–${g.opp_score}</b> <span class="badge" style="background:${OUTC[g.outcome] || "var(--other)"}">${esc(tn(g.outcome))}</span></span></div>
@@ -1426,7 +1428,7 @@ function renderTimeline(all){
   const evs = ((timeline && timeline.events) || []).slice().sort((a, b) => b.date.localeCompare(a.date));      // 最新的在最上面
   const used = new Set();
   const card = c => `<div class="clip" data-hid="${esc(c.id)}"><div class="thumb" style="${cv(c) ? `background-image:url('${cv(c)}')` : ""}"><span class="dur">${dur(c.duration)}</span></div>
-    <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${esc(c.game_date)}</div></div></div>`;
+    <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${isDup(c) ? `<span class="badge 重复">重复</span>` : ""}${esc(c.game_date)}</div></div></div>`;
   // 先按 timeline.json 里点名的 clips / 日期范围放; 都对不上的采访自动归到它之前最近的节点(那个阶段), 比所有节点都早的归到最早的节点
   const extra = new Map(evs.map(e => [e, []]));
   all.forEach(c => {
@@ -1459,7 +1461,7 @@ async function renderHistory(){
     <div class="row" style="margin-bottom:8px"><input id="histQ" placeholder="Search title, caption, tags" value="${esc(histQ)}" style="flex:1;min-width:160px"><span class="hint">${list.length} of ${all.length} interviews</span></div>
     ${Object.keys(by).sort((a, b) => b - a).map(s => `<div class="gsec" style="font-size:15px;margin-top:14px">${s}-${String(+s + 1).slice(2)} season <span class="hint">· ${by[s].length}</span></div><div class="grid">${by[s].map(c => `<div class="clip" data-hid="${esc(c.id)}">
       <div class="thumb" style="${cv(c) ? `background-image:url('${cv(c)}')` : ""}"><span class="dur">${dur(c.duration)}</span></div>
-      <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${esc(c.game_date)}</div>
+      <div class="cbody"><div class="t">${esc(c.title)}</div><div class="meta"><span class="badge ${esc(c.type)}">${esc(tn(c.type))}</span>${isDup(c) ? `<span class="badge 重复">重复</span>` : ""}${esc(c.game_date)}</div>
       ${c.summary ? `<div class="sum">${esc(c.summary.replace(/^摘要[：:]\s*/, "").split("\n")[0])}</div>` : ""}</div></div>`).join("")}</div>`).join("") || `<div class="box hint">${all.length ? "No match." : "There are no past interviews."}</div>`}`;
   $("histQ").oninput = () => { histQ = $("histQ").value; const p = $("histQ").selectionStart; renderHistory(); $("histQ").focus(); $("histQ").setSelectionRange(p, p); };
   document.querySelectorAll("[data-hm]").forEach(b => b.onclick = () => { histMode = b.dataset.hm; renderHistory(); });
@@ -1679,7 +1681,7 @@ async function renderToday(){
   let hero = "";
   if(g){
     const it = gameItems(g), m = g.player, pri = {"进球": 0, "助攻": 1, "失球": 2, "在场进球": 3, "采访": 4};
-    const key = it.cs.filter(c => c.type in pri).sort((a, b) => pri[a.type] - pri[b.type] || (a.moment || "").localeCompare(b.moment || "")).slice(0, 4);
+    const key = it.cs.filter(c => c.type in pri && !isDup(c)).sort((a, b) => pri[a.type] - pri[b.type] || (a.moment || "").localeCompare(b.moment || "")).slice(0, 4);
     hero = `<div class="gsec" style="margin-top:20px">Latest game</div>
       <div class="box"><div class="row" style="justify-content:space-between;align-items:center"><span style="font-size:18px"><b>${esc(g.date)}</b> ${haTag(g)} ${g.home ? "vs" : "@"} <b>${esc(g.opp)}</b></span>
         <span style="font-size:18px"><b>${g.our_score}–${g.opp_score}</b> <span class="badge" style="background:${OUTC[g.outcome] || "var(--other)"}">${esc(tn(g.outcome))}</span></span></div>
@@ -1821,13 +1823,13 @@ async function openCoverPicker(c){
 }
 function openClip(id, edit = false){
   const c = clips.find(x => x.id === id); if(!c) return; openId = id; editing = edit;
-  const gen_ok = ["采访", "训练", "活动", "其他"].includes(c.type);
+  const gen_ok = ["采访", "训练", "活动", "比赛片段", "其他"].includes(c.type);
   const g = games.find(x => String(x.id) === String(c.game_id));
   const segInfo = c.seg_start !== "" && c.seg_start != null ? `<div class="hint" style="margin-bottom:6px">Cut from the full video at ${tm(c.seg_start)} – ${tm(c.seg_end)}${edit ? " (to change the start or end, delete the clip and add it again)" : ""}</div>` : "";
   const trBlock = c.transcript ? `<details id="trd" style="flex:1"><summary class="hint" style="cursor:pointer">Show the English transcript (to examine the summary)</summary><div class="cap" id="trtext">Wait…</div></details>` : "";
   const srcLine = `<div class="hint" style="margin-top:8px">Source: <a href="${esc(c.source_url)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(c.channel || c.source_url)}</a>${SNAP || !c.video ? "" : ` · File: ${esc(c.video)}`}</div>`;
   const head = (SNAP || !c.video || c.video_off) ? `<a href="${esc(c.source_url)}" target="_blank" rel="noopener">${cv(c) ? `<img src="${cv(c)}" alt="" style="width:100%;border-radius:8px">` : ""}</a>
-    <div class="hint" style="margin-top:6px">${SNAP ? "The video is not included in this read-only copy." : c.video_off ? "The video is not on this computer." : "This entry has only a link (the app did not download the video)."} <a href="${esc(c.source_url)}" target="_blank" rel="noopener" style="color:var(--accent)">Open it at the original source ↗</a></div>`
+    <div class="hint" style="margin-top:6px">${SNAP ? "The video is not included in this read-only copy." : isDup(c) ? "重复：视频已删除，只保留封面。" : c.video_off ? "The video is not on this computer." : "This entry has only a link (the app did not download the video)."} <a href="${esc(c.source_url)}" target="_blank" rel="noopener" style="color:var(--accent)">Open it at the original source ↗</a></div>`
     : `<video controls preload="metadata" src="${encodeURI(c.video)}" ${cv(c) ? `poster="${cv(c)}"` : ""}></video>
     <div class="hint" id="vinfo" style="margin-top:6px">Quality: reading…</div>`;
   if(!edit){
@@ -1882,7 +1884,7 @@ function openClip(id, edit = false){
   $("modal").classList.add("on");
   // 中文字幕: 视频旁边有同名 .zh.vtt 就加上字幕轨(默认打开, 可在播放器里关)
   const vid = document.querySelector("#mbox video");
-  if(vid && (c.type === "采访" || c.type === "其他")){ const sub = encodeURI(c.video.replace(/\.mp4$/i, ".zh.vtt"));
+  if(vid && ["采访", "比赛片段", "其他"].includes(c.type)){ const sub = encodeURI(c.video.replace(/\.mp4$/i, ".zh.vtt"));
     fetch(sub).then(r => { if(!r.ok || !vid.isConnected) return;
       const t = document.createElement("track"); t.kind = "subtitles"; t.srclang = "zh"; t.label = "中文"; t.default = true; t.src = sub;
       vid.appendChild(t); t.track.mode = "showing"; }).catch(() => {}); }
